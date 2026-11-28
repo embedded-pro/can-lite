@@ -136,7 +136,7 @@ namespace services
 
     void FirmwareUpgradeSession::OnQueryProgress(const infra::Function<void(FwuState, uint16_t, uint16_t)>& onResult)
     {
-        if (ReadsStagedHeader())
+        if (state == State::staged && !stagedVersion.has_value())
             progressDone = onResult;
         else
             onResult(ReportedState(), nextBlock, TotalBlocks());
@@ -157,7 +157,7 @@ namespace services
         really_assert(stagedVersionRead == nullptr);
         stagedVersionRead = onRead;
         if (stagedVersion.has_value())
-            AnswerStagedVersionRead();
+            AnswerStagedHeaderWaiters();
     }
 
     void FirmwareUpgradeSession::CancelDownload()
@@ -287,24 +287,14 @@ namespace services
                 stagedVersion = application::ParseUpgradePackVersion(header.epilogue.productVersion).value_or(FirmwareVersion{});
                 packSize = std::min<uint32_t>(header.epilogue.headerLength + header.image.lengthOfHeaderAndImage, staging->pack.TotalSize());
                 nextBlock = TotalBlocks();
-                AnswerStagedVersionRead();
-                AnswerWaitingProgress();
+                AnswerStagedHeaderWaiters();
             });
     }
 
-    void FirmwareUpgradeSession::AnswerStagedVersionRead()
+    void FirmwareUpgradeSession::AnswerStagedHeaderWaiters()
     {
         if (stagedVersionRead != nullptr)
             stagedVersionRead(*stagedVersion);
-    }
-
-    bool FirmwareUpgradeSession::ReadsStagedHeader() const
-    {
-        return state == State::staged && !stagedVersion.has_value();
-    }
-
-    void FirmwareUpgradeSession::AnswerWaitingProgress()
-    {
         if (progressDone != nullptr)
             progressDone(ReportedState(), nextBlock, TotalBlocks());
     }
@@ -372,8 +362,7 @@ namespace services
     {
         Enter(State::idle);
         stagedVersion = FirmwareVersion{};
-        AnswerStagedVersionRead();
-        AnswerWaitingProgress();
+        AnswerStagedHeaderWaiters();
         TryDiscard();
     }
 

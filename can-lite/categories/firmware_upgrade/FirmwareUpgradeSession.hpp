@@ -68,9 +68,7 @@ namespace services
         void CheckCrc(uint32_t expectedCrc);
         void OnVerifiedHeader(const application::StagedPackHeader& header);
         void ReadStagedHeader();
-        void AnswerStagedVersionRead();
-        bool ReadsStagedHeader() const;
-        void AnswerWaitingProgress();
+        void AnswerStagedHeaderWaiters();
 
         bool FlashBusy() const;
         bool TakeAbort();
