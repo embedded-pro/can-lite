@@ -649,6 +649,72 @@ TEST_F(FirmwareUpgradeSessionTest, query_progress_after_a_restart_reports_the_st
     EXPECT_EQ(std::make_tuple(FwuState::complete, blocks, blocks), Progress());
 }
 
+TEST_F(FirmwareUpgradeSessionTest, query_progress_while_the_staged_header_is_read_at_start_up_is_answered_once_the_read_ends)
+{
+    Construct();
+    const auto pack = MakeTestPack();
+    EXPECT_EQ(FwuError::ok, Download(infra::MakeRange(pack)));
+    session.reset();
+    Emplace();
+
+    std::optional<std::tuple<FwuState, uint16_t, uint16_t>> result;
+    session->OnQueryProgress([&result](FwuState state, uint16_t blocks, uint16_t total)
+        {
+            result = { state, blocks, total };
+        });
+    EXPECT_EQ(std::nullopt, result);
+
+    ExecuteAllActions();
+    const auto blocks = NumberOfBlocks(infra::MakeRange(pack));
+    EXPECT_EQ(std::make_tuple(FwuState::complete, blocks, blocks), result);
+}
+
+TEST_F(FirmwareUpgradeSessionTest, a_later_query_progress_while_the_staged_header_is_read_replaces_the_waiting_one)
+{
+    Construct();
+    const auto pack = MakeTestPack();
+    EXPECT_EQ(FwuError::ok, Download(infra::MakeRange(pack)));
+    session.reset();
+    Emplace();
+
+    bool firstAnswered{ false };
+    std::optional<std::tuple<FwuState, uint16_t, uint16_t>> result;
+    session->OnQueryProgress([&firstAnswered](FwuState, uint16_t, uint16_t)
+        {
+            firstAnswered = true;
+        });
+    session->OnQueryProgress([&result](FwuState state, uint16_t blocks, uint16_t total)
+        {
+            result = { state, blocks, total };
+        });
+
+    ExecuteAllActions();
+    const auto blocks = NumberOfBlocks(infra::MakeRange(pack));
+    EXPECT_FALSE(firstAnswered);
+    EXPECT_EQ(std::make_tuple(FwuState::complete, blocks, blocks), result);
+}
+
+TEST_F(FirmwareUpgradeSessionTest, an_abort_while_the_staged_header_is_read_at_start_up_answers_the_waiting_progress_idle_first)
+{
+    Construct();
+    EXPECT_EQ(FwuError::ok, Download(infra::MakeRange(MakeTestPack())));
+    session.reset();
+    Emplace();
+    events.clear();
+
+    std::optional<std::tuple<FwuState, uint16_t, uint16_t>> result;
+    session->OnQueryProgress([this, &result](FwuState state, uint16_t blocks, uint16_t total)
+        {
+            events.push_back("progress");
+            result = { state, blocks, total };
+        });
+    SendAbort();
+
+    ExecuteAllActions();
+    EXPECT_EQ(std::make_tuple(FwuState::idle, uint16_t{ 0 }, uint16_t{ 0 }), result);
+    EXPECT_EQ(Expected({ "progress", "abort" }), events);
+}
+
 TEST_F(FirmwareUpgradeSessionTest, a_journal_that_reads_anything_but_downloaded_stages_nothing_at_start_up)
 {
     RecordJournal(UpgradePackStatus::readyToDeploy);

@@ -68,10 +68,11 @@ namespace services
         void CheckCrc(uint32_t expectedCrc);
         void OnVerifiedHeader(const application::StagedPackHeader& header);
         void ReadStagedHeader();
-        void AnswerStagedVersionRead();
+        void AnswerStagedHeaderWaiters();
 
         bool FlashBusy() const;
         bool TakeAbort();
+        void RequestAbort();
         void DoAbort();
         void Fail(FwuError result);
         void EndDownload();
@@ -92,13 +93,13 @@ namespace services
         std::optional<application::StagedPackReader> reader;
 
         State state{ State::idle };
-        bool abortRequested{ false };
         infra::AutoResetFunction<void()> abortDone;
 
         uint32_t packSize{ 0 };
         uint16_t nextBlock{ 0 };
         std::optional<FirmwareVersion> stagedVersion{ FirmwareVersion{} };
         infra::AutoResetFunction<void(FirmwareVersion)> stagedVersionRead;
+        infra::AutoResetFunction<void(FwuState, uint16_t, uint16_t)> progressDone;
 
         infra::AutoResetFunction<void(FwuError, uint16_t)> beginDone;
         infra::AutoResetFunction<void(FwuError)> blockDone;
