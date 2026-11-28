@@ -90,6 +90,13 @@
     number of blocks received, and the total number of blocks
     expected.
 
+- id: REQ-FWU-018
+  title: Progress of a staged pack at start-up
+  shall: >
+    While the server reads back a staged firmware image at start-up, it
+    shall delay its answer to Query Progress until the read ends, and
+    shall then report the staged image complete with all its blocks.
+
 # --- Flash Safety ---
 
 - id: REQ-FWU-010

@@ -126,7 +126,6 @@ namespace services
     {
         if (FlashBusy())
         {
-            abortRequested = true;
             abortDone = onDone;
             return;
         }
@@ -137,7 +136,10 @@ namespace services
 
     void FirmwareUpgradeSession::OnQueryProgress(const infra::Function<void(FwuState, uint16_t, uint16_t)>& onResult)
     {
-        onResult(ReportedState(), nextBlock, TotalBlocks());
+        if (ReadsStagedHeader())
+            progressDone = onResult;
+        else
+            onResult(ReportedState(), nextBlock, TotalBlocks());
     }
 
     void FirmwareUpgradeSession::OnSessionTimeout()
@@ -164,7 +166,7 @@ namespace services
             return;
 
         if (FlashBusy())
-            abortRequested = true;
+            RequestAbort();
         else
             EndDownload();
     }
@@ -286,6 +288,7 @@ namespace services
                 packSize = std::min<uint32_t>(header.epilogue.headerLength + header.image.lengthOfHeaderAndImage, staging->pack.TotalSize());
                 nextBlock = TotalBlocks();
                 AnswerStagedVersionRead();
+                AnswerWaitingProgress();
             });
     }
 
@@ -295,6 +298,17 @@ namespace services
             stagedVersionRead(*stagedVersion);
     }
 
+    bool FirmwareUpgradeSession::ReadsStagedHeader() const
+    {
+        return state == State::staged && !stagedVersion.has_value();
+    }
+
+    void FirmwareUpgradeSession::AnswerWaitingProgress()
+    {
+        if (progressDone != nullptr)
+            progressDone(ReportedState(), nextBlock, TotalBlocks());
+    }
+
     bool FirmwareUpgradeSession::FlashBusy() const
     {
         return (writer && writer->Busy()) || (reader && reader->Busy());
@@ -302,16 +316,20 @@ namespace services
 
     bool FirmwareUpgradeSession::TakeAbort()
     {
-        if (!abortRequested)
+        if (abortDone == nullptr)
             return false;
 
-        abortRequested = false;
         infra::AutoResetFunction<void()> done;
         done.Swap(abortDone);
         DoAbort();
-        if (done != nullptr)
-            done();
+        done();
         return true;
+    }
+
+    void FirmwareUpgradeSession::RequestAbort()
+    {
+        if (abortDone == nullptr)
+            abortDone = []() {};
     }
 
     void FirmwareUpgradeSession::DoAbort()
@@ -355,6 +373,7 @@ namespace services
         Enter(State::idle);
         stagedVersion = FirmwareVersion{};
         AnswerStagedVersionRead();
+        AnswerWaitingProgress();
         TryDiscard();
     }
 
@@ -388,7 +407,7 @@ namespace services
             return;
 
         if (FlashBusy())
-            abortRequested = true;
+            RequestAbort();
         else
             EndDownload();
     }

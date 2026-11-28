@@ -168,6 +168,14 @@ Empty payload.
 
 The server responds with a Progress Response (0x85).
 
+A server that kept a staged image across a restart reads it back at
+start-up. A Query Progress that arrives during that read is answered
+when the read ends, never with zero blocks. An Abort during the read
+discards the image: the waiting query is then answered Idle with zero
+blocks, before the Abort is acknowledged. One query waits at a time: a
+later query replaces it, and the replaced query gets no answer
+(Section 7.5).
+
 ### 4.7 Session Timeout
 
 A session opens when the server's application accepts a BeginUpgrade
