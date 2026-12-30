@@ -207,4 +207,4 @@ Application-specific categories belong in the consuming project, not in
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+can-lite Non-Commercial License: commercial use needs written permission from the owner. See [LICENSE](LICENSE).
